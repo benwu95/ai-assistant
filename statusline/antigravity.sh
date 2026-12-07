@@ -26,6 +26,9 @@ cycle_mode="default"
 color_scheme="default"
 orch_planner=""
 orch_executor=""
+is_orchestrator="false"
+model_planner=""
+model_executor=""
 
 settings_file="${ANTIGRAVITY_SETTINGS_FILE:-$HOME/.gemini/antigravity-cli/settings.json}"
 if [ -f "$settings_file" ]; then
@@ -45,16 +48,21 @@ parse_payload() {
     elif ($l | test("(^|[^a-z])(gemini|neon|carbon|argon|hydrogen)([^a-z]|$)")) then "gemini"
     else "3p"
     end;
+  def trim:
+    tostring | gsub("^[[:space:]]+|[[:space:]]+$"; "");
+  def is_orchestrator($id; $name):
+    (($id + " " + $name) | ascii_downcase | test("(^|[^a-z])orchestrator([^a-z]|$)"));
+  def orchestrator_inner($name):
+    ([try ($name | capture("orchestrator[[:space:]]*\\((?<inner>[^)]+)\\)"; "i").inner | trim) catch empty] | .[0] // "");
   def orchestrator_fallback_pool($id; $name):
-    ($name | ascii_downcase) as $n_lower |
-    (try ($n_lower | capture("orchestrator[[:space:]]*\\((?<inner>[^)]+)\\)").inner) catch null) as $inner |
-    if $inner != null then
+    orchestrator_inner($name) as $inner |
+    if $inner != "" then
       pool_for_model($inner)
     else
       pool_for_model($id + " " + $name)
     end;
   def resolve_pools($id; $name; $planner; $executor):
-    if (($id + " " + $name) | ascii_downcase | test("(^|[^a-z])orchestrator([^a-z]|$)")) then
+    if is_orchestrator($id; $name) then
       ([$planner, $executor] | map(pool_for_model(.)) | map(select(. != null)) | unique) as $cfg |
       if ($cfg | length) > 0 then $cfg
       else [orchestrator_fallback_pool($id; $name) // "gemini"]
@@ -72,8 +80,26 @@ parse_payload() {
   (.model.id // "") as $m_id |
   (.model.display_name // "") as $m_name |
   ($m_name | if . == "" then $m_id else . end) as $m |
-  (.orchestrator.planner // $orch_planner // "") as $eff_planner |
-  (.orchestrator.executor // $orch_executor // "") as $eff_executor |
+  is_orchestrator($m_id; $m_name) as $is_orch |
+  orchestrator_inner($m_name) as $m_inner |
+  ((.orchestrator.planner // "") | trim) as $payload_planner |
+  ((.orchestrator.executor // "") | trim) as $payload_executor |
+  (($orch_planner // "") | trim) as $cfg_planner |
+  (($orch_executor // "") | trim) as $cfg_executor |
+  (if $payload_planner != "" then
+     $payload_planner
+   elif $cfg_planner != "" then
+     if $m_inner != "" and (($cfg_planner | ascii_downcase | contains($m_inner | ascii_downcase)) | not) then
+       $m_inner
+     else
+       $cfg_planner
+     end
+   elif $payload_executor != "" or $cfg_executor != "" then
+     $m_inner
+   else
+     ""
+   end) as $eff_planner |
+  (if $payload_executor != "" then $payload_executor else $cfg_executor end) as $eff_executor |
   resolve_pools($m_id; $m_name; $eff_planner; $eff_executor) as $pools |
   (($pools | index("gemini") != null) and ($pools | index("3p") != null)) as $is_dual |
   (if $is_dual then (.quota["gemini-5h"] // {}) else get_single_pool(($pools[0] // "gemini"); "5h") end) as $q5 |
@@ -85,6 +111,9 @@ parse_payload() {
   "branch=" + ((.vcs.branch // .workspace.branch // "") | @sh) + "\n" +
   "dirty=" + ((.vcs.dirty // .workspace.dirty // "false") | tostring | @sh) + "\n" +
   "model=" + ($m | @sh) + "\n" +
+  "is_orchestrator=" + ($is_orch | tostring | @sh) + "\n" +
+  "model_planner=" + ((if $is_orch then $eff_planner else "" end) | @sh) + "\n" +
+  "model_executor=" + ((if $is_orch then $eff_executor else "" end) | @sh) + "\n" +
   "subagents_count=" + ((if .subagents | type == "array" then .subagents | length else 0 end) | tostring | @sh) + "\n" +
   "sandbox_val=" + ((.sandbox // .terminal_sandbox // .enableTerminalSandbox // "false") | tostring | @sh) + "\n" +
   "tokens_in=" + ((.context_window.current_usage.input_tokens // .context_window.total_input_tokens // .tokens.input // .tokens_in // .usage.input_tokens // 0) | tostring | @sh) + "\n" +
@@ -478,7 +507,16 @@ fi
 # Line 3 segments (Model & Quota)
 line3_segments=()
 
-if [ -n "$model" ] && [ "$model" != "null" ]; then
+if [ "$is_orchestrator" = "true" ] && { [ -n "$model_planner" ] || [ -n "$model_executor" ]; }; then
+  if [ -n "$model_planner" ]; then
+    line3_segments+=("${COLOR_LABEL}Orchestrator: ${COLOR_RESET}${COLOR_MODEL}${model_planner}${COLOR_RESET}")
+  elif [ -n "$model" ] && [ "$model" != "null" ]; then
+    line3_segments+=("${COLOR_MODEL}${model}${COLOR_RESET}")
+  fi
+  if [ -n "$model_executor" ]; then
+    line3_segments+=("${COLOR_LABEL}Executor: ${COLOR_RESET}${COLOR_MODEL}${model_executor}${COLOR_RESET}")
+  fi
+elif [ -n "$model" ] && [ "$model" != "null" ]; then
   line3_segments+=("${COLOR_MODEL}${model}${COLOR_RESET}")
 fi
 
