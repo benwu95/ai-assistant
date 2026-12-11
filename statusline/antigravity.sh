@@ -508,14 +508,18 @@ fi
 line3_segments=()
 
 if [ "$is_orchestrator" = "true" ] && { [ -n "$model_planner" ] || [ -n "$model_executor" ]; }; then
+  orch_seg="${COLOR_LABEL}Orchestrator · "
   if [ -n "$model_planner" ]; then
-    line3_segments+=("${COLOR_LABEL}Orchestrator: ${COLOR_RESET}${COLOR_MODEL}${model_planner}${COLOR_RESET}")
-  elif [ -n "$model" ] && [ "$model" != "null" ]; then
-    line3_segments+=("${COLOR_MODEL}${model}${COLOR_RESET}")
+    orch_seg="${orch_seg}P: ${COLOR_RESET}${COLOR_MODEL}${model_planner}${COLOR_RESET}"
   fi
   if [ -n "$model_executor" ]; then
-    line3_segments+=("${COLOR_LABEL}Executor: ${COLOR_RESET}${COLOR_MODEL}${model_executor}${COLOR_RESET}")
+    if [ -n "$model_planner" ]; then
+      orch_seg="${orch_seg}${COLOR_LABEL} · E: ${COLOR_RESET}${COLOR_MODEL}${model_executor}${COLOR_RESET}"
+    else
+      orch_seg="${orch_seg}E: ${COLOR_RESET}${COLOR_MODEL}${model_executor}${COLOR_RESET}"
+    fi
   fi
+  line3_segments+=("$orch_seg")
 elif [ -n "$model" ] && [ "$model" != "null" ]; then
   line3_segments+=("${COLOR_MODEL}${model}${COLOR_RESET}")
 fi
