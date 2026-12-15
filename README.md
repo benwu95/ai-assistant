@@ -27,6 +27,7 @@ All files produced by skills, commands, and the system workflow are stored under
 | `multi-review` | command | `.tasks/{currentBranch}/review.md` + `.tasks/{currentBranch}/review/{timestamp}/` |
 | `multi-review-workflow` | skill | `.tasks/{currentBranch}/review.md` + `.tasks/{currentBranch}/review/{timestamp}/` |
 | `review-to-pr` | skill | reads `.tasks/{currentBranch}/review.md`; intermediates in `.tasks/{currentBranch}/review-to-pr/` |
+| `dev-cleanup` | skill | _(no file output; removes idle worktrees and Docker resources)_ |
 | `system.md` | workflow | `.tasks/{currentBranch}/todo.md`, `.tasks/lessons.md` (repo-level) |
 
 When adding a new skill or command that writes files, follow the same convention: resolve `currentBranch` via `git rev-parse --abbrev-ref HEAD` and write to `.tasks/{currentBranch}/<artifact>.md`. The exception is `lessons.md`, which lives at `.tasks/lessons.md` (repo-level): self-improvement notes must persist across branches, so they are deliberately not scoped to `{currentBranch}`.
