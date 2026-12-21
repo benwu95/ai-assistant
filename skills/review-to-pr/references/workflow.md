@@ -144,7 +144,7 @@ Show the grouped classifications, evidence, thread links, and proposed selection
 #### Step 3.4 — Execute resolve (user picks 3)
 
 ```bash
-while IFS=$'\t' read -r thread_id path line; do
+while IFS=$'\t' read -r thread_id thread_path thread_line; do
   if result=$(gh api graphql \
     -f query='mutation($id: ID!) {
       resolveReviewThread(input: {threadId: $id}) {
@@ -152,9 +152,9 @@ while IFS=$'\t' read -r thread_id path line; do
       }
     }' -f id="$thread_id") &&
     jq -e '((.errors // []) | length) == 0 and .data.resolveReviewThread.thread.isResolved == true' <<< "$result" >/dev/null; then
-    echo "✓ $path:$line"
+    echo "✓ $thread_path:$thread_line"
   else
-    echo "✗ $path:$line"
+    echo "✗ $thread_path:$thread_line"
   fi
 done < "{workDir}/pr-{prNumber}-resolve-final.tsv"
 ```
@@ -308,6 +308,7 @@ Follow [Taiwan terminology](taiwan-terminology.md).
 - Re-fetch the PR head before any mutation. If it changed, revalidate affected findings and anchors against the new head. Refresh the draft and obtain approval again if the approved content or targets changed; never blindly replace commit_id and resend.
 - Paginate all list reads, including nested thread comments; do not paginate mutations. Merge REST pages into one array and GraphQL thread pages into one object with a combined `nodes` array before later phases consume them.
 - Write JSON payloads to `{workDir}/` using available file tools or a JSON serializer; do not echo large escaped strings in the shell. Quote shell arguments and pass GraphQL variables as data.
+- Never name a shell variable `path`, `fpath`, `cdpath`, `manpath` or `module_path`: zsh ties each to the matching upper-case variable, so `read -r id path line` overwrites `PATH` and every later `gh` call fails with "command not found".
 - If `$PATH` is broken (a subshell can't find `gh`), use the absolute path from `command -v gh`; never hardcode an install path.
 
 ---
